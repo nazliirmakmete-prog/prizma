@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Blok Zeka Oyunu</title>
+    <!-- Three.js Kütüphanesi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Animasyon Kütüphanesi (GSAP) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #header {
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+            pointer-events: auto;
+        }
+
+        h1 { margin: 0; font-size: 2rem; color: #4cc9f0; text-shadow: 0 0 10px #4cc9f0; }
+        p { margin: 5px 0 0; color: #bdc3c7; font-size: 1rem; }
+
+        #level-indicator {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #f72585;
+            margin-top: 10px;
+        }
+
+        #controls {
+            padding: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            pointer-events: auto;
+            /* Mobilde göster, masaüstünde gizlenebilir ama kullanıcı dostu olması için kalsın */
+        }
+
+        .d-pad {
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-template-rows: 60px 60px;
+            gap: 10px;
+        }
+
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            backdrop-filter: blur(5px);
+        }
+
+        .btn:active { background: rgba(76, 201, 240, 0.5); transform: scale(0.95); }
+        .btn-up { grid-column: 2; grid-row: 1; }
+        .btn-left { grid-column: 1; grid-row: 2; }
+        .btn-down { grid-column: 2; grid-row: 2; }
+        .btn-right { grid-column: 3; grid-row: 2; }
+        
+        .action-btn {
+            padding: 10px 20px;
+            font-size: 1rem;
+            background: #f72585;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            pointer-events: auto;
+            margin-top: 10px;
+        }
+        .action-btn:hover { background: #d0006f; }
+
+        /* Mesaj Kutusu (Modal) */
+        #message-modal {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(22, 33, 62, 0.95);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid #4cc9f0;
+            text-align: center;
+            box-shadow: 0 0 50px rgba(76, 201, 240, 0.3);
+            display: none;
+            pointer-events: auto;
+            z-index: 100;
+        }
+        
+        #modal-title { font-size: 2rem; margin-bottom: 10px; }
+        #modal-desc { margin-bottom: 20px; font-size: 1.2rem; }
+
+        .hidden { display: none !important; }
+
+        #tutorial {
+            position: absolute;
+            top: 50%; left: 10px;
+            transform: translateY(-50%);
+            background: rgba(0,0,0,0.6);
+            padding: 15px;
+            border-radius: 10px;
+            max-width: 250px;
+            pointer-events: none;
+        }
+        .key {
+            display: inline-block;
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border-bottom: 2px solid #111;
+            font-family: monospace;
+            font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas Buraya Gelecek -->
+    
+    <div id="ui-container">
+        <div id="header">
+            <h1>PRİZMA BULMACASI</h1>
+            <div id="level-indicator">Bölüm 1</div>
+            <button class="action-btn" onclick="game.restartLevel()">🔄 Bölümü Yeniden Başlat</button>
+        </div>
+
+        <div id="tutorial">
+            <p><strong>Amaç:</strong> Prizmayı yuvarlayarak <span style="color:#f72585; font-weight:bold;">Kırmızı Deliğe</span> dik olarak düşür.</p>
+            <p><strong>Kontrol:</strong> <span class="key">Yön Tuşları</span> veya aşağıdaki butonlar.</p>
+            <p><strong>Dikkat:</strong> Boşluğa düşme!</p>
+        </div>
+
+        <div id="controls">
+            <div class="d-pad">
+                <div class="btn btn-up" onmousedown="game.move('up')" ontouchstart="game.move('up')">▲</div>
+                <div class="btn btn-left" onmousedown="game.move('left')" ontouchstart="game.move('left')">◀</div>
+                <div class="btn btn-down" onmousedown="game.move('down')" ontouchstart="game.move('down')">▼</div>
+                <div class="btn btn-right" onmousedown="game.move('right')" ontouchstart="game.move('right')">▶</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="message-modal">
+        <div id="modal-title">Tebrikler!</div>
+        <div id="modal-desc">Bölümü tamamladın.</div>
+        <button class="action-btn" id="modal-btn" onclick="game.nextLevel()">Sonraki Bölüm</button>
+    </div>
+
+    <script>
+        // --- SES EFEKTLERİ ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'move') {
+                // Tok bir vuruş sesi (Move)
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'win') {
+                // Zafer sesi
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(554, audioCtx.currentTime + 0.1); // C#
+                osc.frequency.setValueAtTime(659, audioCtx.currentTime + 0.2); // E
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.6);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.6);
+            } else if (type === 'fall') {
+                // Düşme sesi
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        // --- OYUN MOTORU ---
+        class BlockGame {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x1a1a2e); // Arkaplan rengi
+                this.renderer.shadowMap.enabled = true;
+                document.body.appendChild(this.renderer.domElement);
+
+                // Işıklandırma
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                this.scene.add(ambientLight);
+                
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(10, 20, 10);
+                dirLight.castShadow = true;
+                dirLight.shadow.mapSize.width = 2048;
+                dirLight.shadow.mapSize.height = 2048;
+                this.scene.add(dirLight);
+
+                // Oyun Değişkenleri
+                this.gridSize = 1.1; // Kare boyutu + boşluk
+                this.currentLevel = 0;
+                this.isMoving = false;
+                this.tiles = [];
+                
+                // Seviyeler (1: Zemin, 0: Boşluk, 2: Hedef)
+                // 10x10'luk gridler halinde tanımlayalım
+                this.levels = [
+                    // Bölüm 1: Basit Düzlük
+                    [
+                        [0,0,0,0,0,0,0,0,0,0],
+                        [0,1,1,1,0,0,0,0,0,0],
+                        [0,1,1,1,1,1,1,0,0,0],
+                        [0,1,1,1,1,1,1,1,1,0],
+                        [0,0,1,1,1,1,1,1,1,0],
+                        [0,0,0,0,0,0,1,1,2,0],
+                        [0,0,0,0,0,0,0,0,0,0],
+                        [0,0,0,0,0,0,0,0,0,0]
+                    ],
+                    // Bölüm 2: Biraz daha kıvrımlı
+                    [
+                        [0,0,0,0,0,0,0,0,0,0],
+                        [0,0,0,0,0,0,0,0,0,0],
+                        [0,0,1,1,1,0,0,0,0,0],
+                        [0,0,1,1,1,1,1,1,0,0],
+                        [0,0,1,1,1,1,1,1,0,0],
+                        [0,0,0,0,0,1,1,1,0,0],
+                        [0,0,0,0,0,1,2,0,0,0],
+                        [0,0,0,0,0,0,0,0,0,0]
+                    ],
+                    // Bölüm 3: Zorlu Köprü (DÜZELTİLDİ: Çözülebilir yeni rota)
+                    [
+                        [0,0,0,0,0,0,0,0,0,0],
+                        [0,1,1,1,0,0,0,0,0,0],
+                        [0,1,1,1,1,1,0,0,0,0],
+                        [0,1,1,1,1,1,1,1,1,0],
+                        [0,0,0,0,0,1,1,1,1,0],
+                        [0,0,0,0,0,0,1,1,1,0],
+                        [0,0,0,0,0,0,0,1,2,0],
+                        [0,0,0,0,0,0,0,0,0,0]
+                    ]
+                ];
+
+                // Blok Durumu (Mantıksal)
+                // Bloğu 2 parça (küp) gibi düşüneceğiz.
+                // {x, z} koordinatları.
+                this.blockPos = [ {x:1, z:1}, {x:1, z:1} ]; // Başlangıçta üst üste (Dik)
+                
+                // Oyuncu Mesh
+                const geometry = new THREE.BoxGeometry(1, 2, 1);
+                const material = new THREE.MeshLambertMaterial({ color: 0xff006e }); // Pembe/Kırmızı blok
+                this.player = new THREE.Mesh(geometry, material);
+                this.player.castShadow = true;
+                this.scene.add(this.player);
+
+                // Kamera Ayarı
+                this.cameraOffset = new THREE.Vector3(-8, 12, 8);
+                
+                this.loadLevel(0);
+                this.animate();
+
+                // Klavye Dinleyicisi
+                window.addEventListener('keydown', (e) => {
+                    if (this.isMoving) return;
+                    switch(e.key) {
+                        case 'ArrowUp': case 'w': this.move('up'); break;
+                        case 'ArrowDown': case 's': this.move('down'); break;
+                        case 'ArrowLeft': case 'a': this.move('left'); break;
+                        case 'ArrowRight': case 'd': this.move('right'); break;
+                    }
+                });
+
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+
+            loadLevel(lvlIndex) {
+                this.currentLevel = lvlIndex;
+                const levelData = this.levels[lvlIndex];
+                document.getElementById('level-indicator').innerText = `Bölüm ${lvlIndex + 1}`;
+                
+                // Eski karoları temizle
+                this.tiles.forEach(t => this.scene.remove(t));
+                this.tiles = [];
+
+                // Yeni karoları oluştur
+                const geo = new THREE.BoxGeometry(1, 0.2, 1);
+                
+                // Başlangıç pozisyonunu bulmak için değişkenler
+                let startX = -1;
+                let startZ = -1;
+
+                for(let z=0; z<levelData.length; z++) {
+                    for(let x=0; x<levelData[z].length; x++) {
+                        const val = levelData[z][x];
+                        if (val !== 0) {
+                            // İlk geçerli zemini (1) başlangıç noktası olarak al
+                            if (startX === -1 && val === 1) {
+                                startX = x;
+                                startZ = z;
+                            }
+
+                            let matColor = (val === 2) ? 0xff0000 : 0xdddddd; // 2 ise Kırmızı (Hedef), yoksa Beyaz
+                            // Damalı zemin efekti
+                            if (val === 1 && (x+z)%2===0) matColor = 0xcccccc;
+
+                            const mat = new THREE.MeshLambertMaterial({ color: matColor });
+                            const tile = new THREE.Mesh(geo, mat);
+                            tile.position.set(x * this.gridSize, -0.1, z * this.gridSize);
+                            tile.receiveShadow = true;
+                            
+                            // Hedef ise parlama efekti için özel ayar
+                            if (val === 2) {
+                                tile.material.emissive = new THREE.Color(0x550000);
+                            }
+
+                            this.scene.add(tile);
+                            this.tiles.push(tile);
+                        }
+                    }
+                }
+
+                // Bloğu sıfırla (Bulunan başlangıç pozisyonuna)
+                // Eğer haritada hiç 1 yoksa (hata durumu) varsayılan 1,1 kullan
+                if (startX === -1) { startX = 1; startZ = 1; }
+                this.resetBlockState(startX, startZ);
+            }
+
+            resetBlockState(x, z) {
+                // Aktif animasyonları öldür (Yamulmayı önlemek için)
+                gsap.killTweensOf(this.player.position);
+                gsap.killTweensOf(this.player.rotation);
+                gsap.killTweensOf(this.player.scale);
+
+                // Eski geometriyi temizle
+                if(this.player.geometry) this.player.geometry.dispose();
+
+                // Mantıksal Konum: Dik duruyor
+                this.blockPos = [{x: x, z: z}, {x: x, z: z}];
+                
+                // Görsel Konum
+                this.player.scale.set(1, 1, 1); // Reset scale
+                this.player.geometry = new THREE.BoxGeometry(1, 2, 1); // Reset geometry size (Dik)
+                this.player.position.set(x * this.gridSize, 1, z * this.gridSize);
+                this.player.rotation.set(0, 0, 0);
+                
+                // Kamerayı odakla
+                this.updateCamera();
+                
+                // Modal gizle
+                document.getElementById('message-modal').style.display = 'none';
+                this.isMoving = false;
+            }
+
+            // Hareket Mantığı
+            move(dir) {
+                if (this.isMoving) return;
+                this.isMoving = true;
+                playSound('move');
+
+                // Mevcut durum analizi
+                const b1 = this.blockPos[0];
+                const b2 = this.blockPos[1];
+                let isStanding = (b1.x === b2.x && b1.z === b2.z);
+                let isLyingX = (b1.x !== b2.x); // X ekseninde yatıyor
+                let isLyingZ = (b1.z !== b2.z); // Z ekseninde yatıyor
+
+                // Yeni pozisyonları hesapla
+                let nextB1 = { ...b1 };
+                let nextB2 = { ...b2 };
+                let dx = 0, dz = 0; // Animasyon için değişim miktarı
+                let rotationAxis = new THREE.Vector3(0,0,0);
+                let rotationAngle = -Math.PI / 2;
+
+                if (dir === 'up') { // Z ekseninde negatif
+                    if (isStanding) {
+                        nextB1.z -= 1; nextB2.z -= 2;
+                        // Animasyon: Pivot noktası bloğun ön alt kenarı
+                    } else if (isLyingX) {
+                        nextB1.z -= 1; nextB2.z -= 1;
+                    } else if (isLyingZ) {
+                        nextB1.z -= 1; nextB2.z -= 1; // Dik hale gelir
+                        // Sıralama önemli: Min olan öne geçer
+                        const minZ = Math.min(b1.z, b2.z);
+                        nextB1.z = minZ - 1; nextB2.z = minZ - 1;
+                    }
+                    rotationAxis.set(1, 0, 0); // X ekseni etrafında dön
+                } 
+                else if (dir === 'down') { // Z ekseninde pozitif
+                    if (isStanding) {
+                        nextB1.z += 1; nextB2.z += 2;
+                        rotationAngle = Math.PI / 2;
+                    } else if (isLyingX) {
+                        nextB1.z += 1; nextB2.z += 1;
+                        rotationAngle = Math.PI / 2;
+                    } else if (isLyingZ) {
+                        const maxZ = Math.max(b1.z, b2.z);
+                        nextB1.z = maxZ + 1; nextB2.z = maxZ + 1;
+                        rotationAngle = Math.PI / 2;
+                    }
+                    rotationAxis.set(1, 0, 0);
+                }
+                else if (dir === 'left') { // X ekseninde negatif
+                    if (isStanding) {
+                        nextB1.x -= 2; nextB2.x -= 1;
+                        rotationAngle = Math.PI / 2; // Z ekseninde sola
+                    } else if (isLyingX) {
+                        const minX = Math.min(b1.x, b2.x);
+                        nextB1.x = minX - 1; nextB2.x = minX - 1;
+                        rotationAngle = Math.PI / 2;
+                    } else if (isLyingZ) {
+                        nextB1.x -= 1; nextB2.x -= 1;
+                        rotationAngle = Math.PI / 2;
+                    }
+                    rotationAxis.set(0, 0, 1);
+                }
+                else if (dir === 'right') { // X ekseninde pozitif
+                    if (isStanding) {
+                        nextB1.x += 1; nextB2.x += 2;
+                        rotationAngle = -Math.PI / 2;
+                    } else if (isLyingX) {
+                        const maxX = Math.max(b1.x, b2.x);
+                        nextB1.x = maxX + 1; nextB2.x = maxX + 1;
+                        rotationAngle = -Math.PI / 2;
+                    } else if (isLyingZ) {
+                        nextB1.x += 1; nextB2.x += 1;
+                        rotationAngle = -Math.PI / 2;
+                    }
+                    rotationAxis.set(0, 0, 1);
+                }
+
+                // Animasyonu Basitleştirilmiş Hali (Pivot ile uğraşmadan pozisyon ve şekil değişimi)
+                // Gerçek yuvarlanma animasyonu karmaşık matris hesabı gerektirir, 
+                // burada kullanıcı dostu bir "zıplama/dönme" efekti kullanacağız.
+                
+                // Hedef merkez noktasını bul
+                const centerNextX = (nextB1.x + nextB2.x) / 2 * this.gridSize;
+                const centerNextZ = (nextB1.z + nextB2.z) / 2 * this.gridSize;
+                
+                // Hedef Yüksekliği ve Boyutu
+                let targetHeight, targetGeoY;
+                if (nextB1.x === nextB2.x && nextB1.z === nextB2.z) {
+                    // Dik olacak
+                    targetHeight = 1; // Merkez y'si (boyu 2, yarısı 1)
+                    // Geometriyi değiştirmek yerine scale kullanmak daha performanslı
+                } else {
+                    // Yatık olacak
+                    targetHeight = 0.5; // Boyu 1, yarısı 0.5
+                }
+
+                // GSAP ile Animasyon
+                const tl = gsap.timeline({
+                    onComplete: () => {
+                        this.blockPos = [nextB1, nextB2];
+                        this.checkStatus();
+                    }
+                });
+
+                // Önceki durumu kaydet
+                const oldIsStanding = isStanding;
+                const newIsStanding = (nextB1.x === nextB2.x && nextB1.z === nextB2.z);
+
+                // Bloğu döndürürken geometriyi değiştirmek görsel olarak "snap" yapar.
+                // Yumuşak geçiş için "Pivot" animasyonu yerine "Jump & Morph" yapıyoruz.
+                
+                tl.to(this.player.position, {
+                    x: centerNextX,
+                    z: centerNextZ,
+                    y: targetHeight + 0.5, // Biraz zıpla
+                    duration: 0.15,
+                    ease: "power1.out"
+                }).to(this.player.position, {
+                    y: targetHeight,
+                    duration: 0.1,
+                    ease: "power1.in",
+                    onStart: () => {
+                         // Havadayken şekli değiştir
+                         // Eski geometriyi temizle
+                        if(this.player.geometry) this.player.geometry.dispose();
+                        
+                        if (newIsStanding) {
+                            this.player.geometry = new THREE.BoxGeometry(1, 2, 1);
+                        } else {
+                            if (nextB1.x !== nextB2.x) // X ekseninde yatık
+                                this.player.geometry = new THREE.BoxGeometry(2, 1, 1);
+                            else // Z ekseninde yatık
+                                this.player.geometry = new THREE.BoxGeometry(1, 1, 2);
+                        }
+                    }
+                });
+                
+                this.updateCamera(centerNextX, centerNextZ);
+            }
+
+            checkStatus() {
+                const b1 = this.blockPos[0];
+                const b2 = this.blockPos[1];
+                const levelData = this.levels[this.currentLevel];
+                const rows = levelData.length;
+                const cols = levelData[0].length;
+
+                // 1. Düşme Kontrolü
+                // Her iki parça da geçerli bir zemin üzerinde mi?
+                // Grid dışı veya '0' olan yer boşluktur.
+                const checkTile = (p) => {
+                    if (p.z < 0 || p.z >= rows || p.x < 0 || p.x >= cols) return false;
+                    return levelData[p.z][p.x] !== 0;
+                };
+
+                const safe1 = checkTile(b1);
+                const safe2 = checkTile(b2);
+
+                if (!safe1 || !safe2) {
+                    // DÜŞTÜ!
+                    playSound('fall');
+                    this.fallAnimation();
+                    return;
+                }
+
+                // 2. Kazanma Kontrolü
+                // Sadece dik dururken (b1 == b2) ve hedef (2) üzerindeyken.
+                if (b1.x === b2.x && b1.z === b2.z) {
+                    const tileType = levelData[b1.z][b1.x];
+                    if (tileType === 2) {
+                        playSound('win');
+                        this.levelComplete();
+                        return;
+                    }
+                    
+                    // Zayıf karo mantığı eklenebilir (turuncu karolar dik basınca kırılır vs.)
+                    // Şimdilik basit tutuyoruz.
+                }
+
+                this.isMoving = false;
+            }
+
+            fallAnimation() {
+                gsap.to(this.player.position, {
+                    y: -10,
+                    duration: 1,
+                    ease: "power2.in",
+                    onComplete: () => {
+                        this.restartLevel();
+                    }
+                });
+                // Düşerken döndür
+                gsap.to(this.player.rotation, {
+                    x: Math.random() * 5,
+                    z: Math.random() * 5,
+                    duration: 1
+                });
+            }
+
+            levelComplete() {
+                if (this.currentLevel < this.levels.length - 1) {
+                    document.getElementById('modal-title').innerText = "Tebrikler!";
+                    document.getElementById('modal-desc').innerText = (this.currentLevel + 1) + ". Bölüm Tamamlandı!";
+                    document.getElementById('modal-btn').innerText = "Sonraki Bölüm";
+                    document.getElementById('modal-btn').onclick = () => this.nextLevel();
+                } else {
+                    document.getElementById('modal-title').innerText = "Mükemmel!";
+                    document.getElementById('modal-desc').innerText = "Tüm bölümleri bitirdin!";
+                    document.getElementById('modal-btn').innerText = "Başa Dön";
+                    document.getElementById('modal-btn').onclick = () => this.loadLevel(0);
+                }
+                document.getElementById('message-modal').style.display = 'block';
+            }
+
+            nextLevel() {
+                this.loadLevel(this.currentLevel + 1);
+            }
+
+            restartLevel() {
+                // Başlangıç noktasını dinamik bul (loadLevel içinde yaptığımız mantığın aynısı)
+                // Bu yüzden loadLevel'ı tekrar çağırabiliriz
+                this.loadLevel(this.currentLevel);
+            }
+
+            updateCamera(targetX, targetZ) {
+                // Kamera hedefi yumuşakça takip etsin
+                // Mevcut konum yoksa player'ı al
+                const x = targetX !== undefined ? targetX : this.player.position.x;
+                const z = targetZ !== undefined ? targetZ : this.player.position.z;
+
+                gsap.to(this.camera.position, {
+                    x: x + this.cameraOffset.x,
+                    y: this.cameraOffset.y,
+                    z: z + this.cameraOffset.z,
+                    duration: 0.5
+                });
+                // OrbitControls olmadığı için lookAt'i manuel güncelleyebiliriz veya sabit tutabiliriz.
+                // Basitlik için kamerayı sabit açıda tutuyoruz.
+                this.camera.lookAt(x, 0, z);
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                // Kamera her frame'de hedefe bakmalı (animasyon sırasında kaymaması için)
+                if(!this.isMoving) {
+                     this.camera.lookAt(this.player.position.x, 0, this.player.position.z);
+                } else {
+                    // Animasyon sırasında hedef nokta değişiyor, gsap hallediyor ama lookAt güncellemek gerekebilir
+                }
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // Oyunu Başlat
+        const game = new BlockGame();
+
+    </script>
+</body>
+</html>
